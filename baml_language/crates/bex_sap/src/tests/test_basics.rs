@@ -1252,3 +1252,50 @@ mod bigint_flag_checks {
         );
     }
 }
+
+// --- Negative amounts with a currency symbol other than `$` ---
+// The sign used to be dropped (`-€500` -> 500).
+
+test_deserializer!(
+    test_float_negative_euro,
+    "-€500",
+    baml_ty!(float),
+    baml_db! {},
+    -500.0
+);
+
+test_deserializer!(
+    test_float_negative_pound_with_commas,
+    "-£1,200.50",
+    baml_ty!(float),
+    baml_db! {},
+    -1200.5
+);
+
+test_deserializer!(
+    test_int_negative_yen,
+    "-¥300",
+    baml_ty!(int),
+    baml_db! {},
+    -300
+);
+
+test_deserializer!(
+    test_int_unicode_minus_sign,
+    "\u{2212}42",
+    baml_ty!(int),
+    baml_db! {},
+    -42
+);
+
+test_deserializer!(
+    test_class_field_negative_euro,
+    r#"{"amount": "-€1,250.75"}"#,
+    baml_ty!(Txn),
+    baml_db! {
+        class Txn {
+            amount: float,
+        }
+    },
+    {"amount": -1250.75}
+);

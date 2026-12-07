@@ -1046,3 +1046,48 @@ test_deserializer!(
     ]
   }
 );
+
+// Negative amounts with a currency symbol other than `$`: the sign used to be
+// dropped (`-€500` -> 500).
+test_deserializer!(
+    test_float_negative_euro,
+    EMPTY_FILE,
+    "-€500",
+    TypeIR::float(),
+    -500.0
+);
+test_deserializer!(
+    test_float_negative_pound_with_commas,
+    EMPTY_FILE,
+    "-£1,200.50",
+    TypeIR::float(),
+    -1200.5
+);
+test_deserializer!(
+    test_int_negative_yen,
+    EMPTY_FILE,
+    "-¥300",
+    TypeIR::int(),
+    -300
+);
+test_deserializer!(
+    test_int_unicode_minus_sign,
+    EMPTY_FILE,
+    "\u{2212}42",
+    TypeIR::int(),
+    -42
+);
+
+const TXN_FILE: &str = r#"
+class Txn {
+    amount float
+}
+"#;
+
+test_deserializer!(
+    test_class_field_negative_euro,
+    TXN_FILE,
+    r#"{"amount": "-€1,250.75"}"#,
+    TypeIR::class("Txn"),
+    {"amount": -1250.75}
+);

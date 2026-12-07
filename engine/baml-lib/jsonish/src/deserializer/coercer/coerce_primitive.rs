@@ -260,9 +260,16 @@ fn float_from_maybe_fraction(value: &str) -> Option<f64> {
     }
 }
 
+/// A number with optional thousands separators. The sign may come before a
+/// currency symbol of any kind (`-$5`, `-€5`, `-£5`, `-¥5`): only `$` used to be
+/// allowed there, so for every other currency the match started after the
+/// symbol and the minus sign was silently dropped. U+2212 (`−`, the typographic
+/// minus sign models often emit) is accepted as a sign too.
 fn float_from_comma_separated(value: &str) -> Option<f64> {
-    let re = Regex::new(r"([-+]?)\$?(?:\d+(?:,\d+)*(?:\.\d+)?|\d+\.\d+|\d+|\.\d+)(?:e[-+]?\d+)?")
-        .unwrap();
+    let re = Regex::new(
+        r"[-+\x{2212}]?\p{Sc}?(?:\d+(?:,\d+)*(?:\.\d+)?|\d+\.\d+|\d+|\.\d+)(?:e[-+]?\d+)?",
+    )
+    .unwrap();
     let matches: Vec<_> = re.find_iter(value).collect();
 
     if matches.len() != 1 {
@@ -270,7 +277,8 @@ fn float_from_comma_separated(value: &str) -> Option<f64> {
     }
 
     let number_str = matches[0].as_str();
-    let without_commas = number_str.replace(",", "");
+    // U+2212 is a minus sign; `f64::from_str` only knows the ASCII one.
+    let without_commas = number_str.replace(',', "").replace('\u{2212}', "-");
     // Remove all Unicode currency symbols
     let re_currency = Regex::new(r"\p{Sc}").unwrap();
     let without_currency = re_currency.replace_all(&without_commas, "");
@@ -435,6 +443,17 @@ mod tests {
             ("$1,234.56", Some(1234.56)),
             ("+$1,234.56", Some(1234.56)),
             ("-$1,234.56", Some(-1234.56)),
+            // The sign before a non-dollar currency symbol is kept.
+            ("-€500", Some(-500.0)),
+            ("-£1,200.50", Some(-1200.5)),
+            ("-¥300", Some(-300.0)),
+            ("+€5", Some(5.0)),
+            ("€-500", Some(-500.0)),
+            ("Net change: -€1,250 this month", Some(-1250.0)),
+            // U+2212 MINUS SIGN.
+            ("\u{2212}5", Some(-5.0)),
+            ("\u{2212}$1,234.56", Some(-1234.56)),
+            ("\u{2212}€500", Some(-500.0)),
             ("$9,999,999,999", Some(9999999999.0)),
             ("$1.23.456", None),
             ("$1.234.567.890", None),
