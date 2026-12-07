@@ -1777,3 +1777,51 @@ These are validated only for being non-empty strings — **no literal content re
 // - test_string_in_object_with_unescaped_quotes_3 (uses test_partial_deserializer_streaming!)
 // - test_partial_array_in_object (uses test_partial_deserializer_streaming!)
 // - test_array_with_unescaped_quotes (uses test_partial_deserializer_streaming!)
+
+// --- Escaped quotes inside strings the fixing parser handles ---
+// An escaped quote (`\"`) is string content. It must not count towards the
+// quote parity the fixing parser uses to decide whether a `"` followed by `,`
+// closes the string; with an odd number of escaped quotes the real closing
+// quote was ignored and the next field was swallowed into the string.
+
+fn escaped_quote_db() -> TypeRefDb<'static, &'static str> {
+    baml_db! {
+        class Person {
+            height: string,
+            name: string,
+        }
+    }
+}
+
+test_deserializer!(
+    test_escaped_quote_with_trailing_comma,
+    r#"{"height": "5' 11\"", "name": "Ann",}"#,
+    baml_ty!(Person),
+    escaped_quote_db(),
+    {"height": "5' 11\"", "name": "Ann"}
+);
+
+test_deserializer!(
+    test_escaped_quote_with_comment,
+    r#"{"height": "5' 11\" tall", // measured
+"name": "Ann"}"#,
+    baml_ty!(Person),
+    escaped_quote_db(),
+    {"height": "5' 11\" tall", "name": "Ann"}
+);
+
+test_deserializer!(
+    test_escaped_quotes_and_backslash_with_trailing_comma,
+    r#"{"height": "say \"hi\" to C:\\", "name": "a \"b",}"#,
+    baml_ty!(Person),
+    escaped_quote_db(),
+    {"height": "say \"hi\" to C:\\", "name": "a \"b"}
+);
+
+test_partial_deserializer!(
+    test_escaped_quote_streaming,
+    r#"{"height": "5' 11\" tall", "name": "Ann"#,
+    baml_ty!(Person),
+    escaped_quote_db(),
+    {"height": "5' 11\" tall", "name": "Ann"}
+);

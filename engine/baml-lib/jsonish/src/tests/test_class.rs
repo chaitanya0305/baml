@@ -1759,3 +1759,47 @@ These are validated only for being non-empty strings — **no literal content re
         "explanation": "The parser splits the log line on ' - ' to produce positional segments, making it a required delimiter — without it, the line cannot be segmented into the minimum 5 fields. 'WARNING' is a required literal because validate_level() performs an exact equality check (value == 'WARNING') and raises ValueError on any other value, in both the with-logger and without-logger structural paths. 'aaaaaa' is optional: its presence in parts[1] triggers the 6-part path (with logger), but its absence triggers the equally valid 5-part path (without logger); parsing succeeds either way. No JSON field names are involved (this is a text parser). No other regex literal components are required — all other patterns use only digit groups, whitespace matchers, and character classes with no fixed literal substrings that must appear in the log."
     }
 );
+
+// An escaped quote (`\"`) is string content. It must not count towards the
+// quote parity the fixing parser uses to decide whether a `"` followed by `,`
+// closes the string; with an odd number of escaped quotes the real closing
+// quote was ignored and the next field was swallowed into the string.
+const ESCAPED_QUOTE_FILE: &str = r#"
+class Person {
+    height string
+    name string
+}
+"#;
+
+test_deserializer!(
+    test_escaped_quote_with_trailing_comma,
+    ESCAPED_QUOTE_FILE,
+    r#"{"height": "5' 11\"", "name": "Ann",}"#,
+    TypeIR::class("Person"),
+    {"height": "5' 11\"", "name": "Ann"}
+);
+
+test_deserializer!(
+    test_escaped_quote_with_comment,
+    ESCAPED_QUOTE_FILE,
+    r#"{"height": "5' 11\" tall", // measured
+"name": "Ann"}"#,
+    TypeIR::class("Person"),
+    {"height": "5' 11\" tall", "name": "Ann"}
+);
+
+test_deserializer!(
+    test_escaped_quotes_and_backslash_with_trailing_comma,
+    ESCAPED_QUOTE_FILE,
+    r#"{"height": "say \"hi\" to C:\\", "name": "a \"b",}"#,
+    TypeIR::class("Person"),
+    {"height": "say \"hi\" to C:\\", "name": "a \"b"}
+);
+
+test_partial_deserializer!(
+    test_escaped_quote_streaming,
+    ESCAPED_QUOTE_FILE,
+    r#"{"height": "5' 11\" tall", "name": "Ann"#,
+    TypeIR::class("Person"),
+    {"height": "5' 11\" tall", "name": "Ann"}
+);

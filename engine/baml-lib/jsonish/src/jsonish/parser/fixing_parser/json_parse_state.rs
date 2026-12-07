@@ -134,6 +134,25 @@ impl JsonParseState {
         }
     }
 
+    /// Appends the character that an escape sequence inside a quoted string
+    /// (`\"`, `\\`, `\n`, ...) decodes to.
+    ///
+    /// The escape sequence is one finished unit, so it must not feed the quote
+    /// tracking the way a raw character does: an escaped quote is string
+    /// content, never a candidate closing quote, and an escaped backslash does
+    /// not escape the character after it. Counting the decoded `"` as an
+    /// unescaped quote flips the parity that `should_close_string` uses, and the
+    /// real closing quote before a `,` is then swallowed into the string.
+    fn consume_escaped(&mut self, decoded: char) -> Result<usize> {
+        let unescaped_quote_count = self.string_quote_tracking.unescaped_quote_count;
+        self.consume(decoded)?;
+        self.string_quote_tracking = StringQuoteTracking {
+            trailing_backslashes: 0,
+            unescaped_quote_count,
+        };
+        Ok(0)
+    }
+
     /// Appends a character to the current string-like collection on top of the stack.
     /// Returns `Ok(0)` on success (no additional characters to skip).
     fn consume(&mut self, token: char) -> Result<usize> {
@@ -598,31 +617,31 @@ impl JsonParseState {
                             // Capture escaped characters
                             match next.peek() {
                                 Some((_, 'n')) => {
-                                    self.consume('\n')?;
+                                    self.consume_escaped('\n')?;
                                     Ok(1)
                                 }
                                 Some((_, 't')) => {
-                                    self.consume('\t')?;
+                                    self.consume_escaped('\t')?;
                                     Ok(1)
                                 }
                                 Some((_, 'r')) => {
-                                    self.consume('\r')?;
+                                    self.consume_escaped('\r')?;
                                     Ok(1)
                                 }
                                 Some((_, 'b')) => {
-                                    self.consume('\x08')?;
+                                    self.consume_escaped('\x08')?;
                                     Ok(1)
                                 }
                                 Some((_, 'f')) => {
-                                    self.consume('\x0C')?;
+                                    self.consume_escaped('\x0C')?;
                                     Ok(1)
                                 }
                                 Some((_, '\\')) => {
-                                    self.consume('\\')?;
+                                    self.consume_escaped('\\')?;
                                     Ok(1)
                                 }
                                 Some((_, '"')) => {
-                                    self.consume('"')?;
+                                    self.consume_escaped('"')?;
                                     Ok(1)
                                 }
                                 Some((_, 'u')) => {
