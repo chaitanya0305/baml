@@ -4,7 +4,7 @@ use indexmap::IndexMap;
 
 use super::{ParsingContext, ParsingError, ScopeStep, TypeCoercer};
 use crate::{
-    baml_value::BamlMap,
+    baml_value::{BamlMap, BamlValue},
     deserializer::{
         deserialize_flags::{DeserializerConditions, Flag},
         types::{BamlValueWithFlags, DeserializerMeta, ValueWithFlags},
@@ -13,6 +13,25 @@ use crate::{
     jsonish::CompletionState,
     sap_model::{MapTy, Ty, TyResolved, TyResolvedRef, TypeIdent},
 };
+
+/// The key to store for a map entry whose raw key coerced to `coerced_key`.
+///
+/// An enum key matches a variant by its alias or case-insensitively, and a literal key matches
+/// case-insensitively, so the raw key the model wrote (`"red"`) is not always the value of the
+/// key type (`Color.RED`). Store the coerced value, as for an enum or literal anywhere else.
+fn map_key<'s, 'v, 't, N: TypeIdent>(
+    raw_key: &Cow<'s, str>,
+    coerced_key: BamlValueWithFlags<'s, 'v, 't, N>,
+) -> Cow<'s, str>
+where
+    't: 's,
+{
+    match coerced_key.value {
+        BamlValue::Enum(e) => Cow::Borrowed(e.value),
+        BamlValue::String(s) => s.value,
+        _ => raw_key.clone(),
+    }
+}
 
 impl<'s, 'v, 't, N: TypeIdent> TypeCoercer<'s, 'v, 't, N> for MapTy<'t, N>
 where
@@ -63,9 +82,9 @@ where
                     key.clone().into_owned().into(),
                     crate::jsonish::CompletionState::Complete,
                 );
-                TyResolvedRef::try_cast(ctx, key_ty, &key_as_jsonish)?;
+                let cast_key = TyResolvedRef::try_cast(ctx, key_ty, &key_as_jsonish)?;
                 TyResolvedRef::try_cast(ctx, value_ty, value)
-                    .map(|cast_value| (key.clone(), cast_value))
+                    .map(|cast_value| (map_key(key, cast_key), cast_value))
             })
             .collect::<Option<_>>()?;
 
@@ -170,10 +189,10 @@ where
                         Ok(None) => {
                             unreachable!("key_as_jsonish is defined to be complete");
                         }
-                        Ok(Some(_)) => {
+                        Ok(Some(coerced_key)) => {
                             // Both the value and the key were successfully
                             // coerced, add the key to the map.
-                            items.insert(key.clone(), coerced_value);
+                            items.insert(map_key(key, coerced_key), coerced_value);
                         }
                         // Couldn't coerce key, this is either not a valid enum
                         // variant or it doesn't match any of the literal values

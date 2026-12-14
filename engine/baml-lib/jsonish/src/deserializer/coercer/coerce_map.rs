@@ -12,6 +12,20 @@ use crate::{
     jsonish,
 };
 
+/// The key to store for a map entry whose raw key coerced to `coerced_key`.
+///
+/// An enum key matches a variant by its alias or case-insensitively, and a
+/// literal key matches case-insensitively, so the raw key the model wrote
+/// (`"red"`) is not always the value of the key type (`Color.RED`). Store the
+/// coerced value, as for an enum or literal anywhere else.
+fn map_key(raw_key: &str, coerced_key: BamlValueWithFlags) -> String {
+    match coerced_key {
+        BamlValueWithFlags::Enum(_, _, variant) => variant.value,
+        BamlValueWithFlags::String(s) => s.value,
+        _ => raw_key.to_string(),
+    }
+}
+
 pub(super) fn try_cast_map(
     ctx: &ParsingContext,
     map_target: &TypeIR,
@@ -51,11 +65,18 @@ pub(super) fn try_cast_map(
         return Some(result);
     }
 
-    // Try to cast all values
+    // Try to cast all keys and values
     let mut items = BamlMap::new();
     for (key, value) in obj {
+        // An enum or literal key must match exactly here, anything else is
+        // left to `coerce_map`.
+        let key_as_jsonish = jsonish::Value::String(key.to_owned(), CompletionState::Complete);
+        let cast_key = key_type.try_cast(ctx, key_type, Some(&key_as_jsonish))?;
         let cast_value = value_type.try_cast(ctx, value_type, Some(value))?;
-        items.insert(key.to_string(), (DeserializerConditions::new(), cast_value));
+        items.insert(
+            map_key(key, cast_key),
+            (DeserializerConditions::new(), cast_value),
+        );
     }
 
     let mut flags = DeserializerConditions::new();
@@ -157,17 +178,13 @@ pub(super) fn coerce_map(
                 let key_as_jsonish =
                     jsonish::Value::String(key.to_owned(), CompletionState::Complete);
                 match key_type.coerce(ctx, key_type, Some(&key_as_jsonish)) {
-                    Ok(_) => {
-                        // Hack to avoid cloning the key twice.
-                        let jsonish::Value::String(owned_key, CompletionState::Complete) =
-                            key_as_jsonish
-                        else {
-                            unreachable!("key_as_jsonish is defined as jsonish::Value::String");
-                        };
-
+                    Ok(coerced_key) => {
                         // Both the value and the key were successfully
                         // coerced, add the key to the map.
-                        items.insert(owned_key, (DeserializerConditions::new(), coerced_value));
+                        items.insert(
+                            map_key(key, coerced_key),
+                            (DeserializerConditions::new(), coerced_value),
+                        );
                     }
                     // Couldn't coerce key, this is either not a valid enum
                     // variant or it doesn't match any of the literal values

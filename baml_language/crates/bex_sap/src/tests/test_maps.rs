@@ -141,6 +141,42 @@ test_partial_deserializer!(
     {"A": "one", "B": "two"}
 );
 
+// The model is shown an aliased enum key by its alias (`map<'red' or 'green', int>`), so it
+// writes the alias. The map must be keyed by the variant name, the same as a bare enum value.
+test_deserializer!(
+    test_map_with_aliased_enum_keys,
+    r#"{"red": 1, "green": 2}"#,
+    baml_ty!(map<Color, int>),
+    baml_db!{ enum Color { RED @alias("red"), GREEN @alias("green") } },
+    {"RED": 1, "GREEN": 2}
+);
+
+test_partial_deserializer!(
+    test_map_with_aliased_enum_keys_streaming,
+    r#"{"red": 1, "green": 2}"#,
+    baml_ty!(map<Color, int>),
+    baml_db!{ enum Color { RED @alias("red"), GREEN @alias("green") } },
+    {"RED": 1, "GREEN": 2}
+);
+
+// A key that only matches a variant case-insensitively is stored under the variant name.
+test_deserializer!(
+    test_map_with_enum_keys_case_insensitive,
+    r#"{"a": "one", "b": "two"}"#,
+    baml_ty!(map<Key, string>),
+    baml_db!{ enum Key { A, B } },
+    {"A": "one", "B": "two"}
+);
+
+// Same for a key that matches a literal string key case-insensitively.
+test_deserializer!(
+    test_map_with_literal_keys_case_insensitive,
+    r#"{"a": "one", "b": "two"}"#,
+    baml_ty!(map<("A" | "B"), string>),
+    baml_db!{},
+    {"A": "one", "B": "two"}
+);
+
 test_partial_deserializer!(
     test_map_with_literal_keys_streaming,
     r#"{"A": "one", "B": "two"}"#,

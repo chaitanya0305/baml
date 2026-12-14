@@ -215,6 +215,74 @@ test_partial_deserializer_streaming!(
   {"A": "one", "B": "two"}
 );
 
+// The model is shown an aliased enum key by its alias (`map<'red' or 'green', int>`), so it
+// writes the alias. The map must be keyed by the variant name, the same as a bare enum value.
+test_deserializer!(
+  test_map_with_aliased_enum_keys,
+  r#"
+  enum Color {
+    RED @alias("red")
+    GREEN @alias("green")
+  }
+  "#,
+  r#"{"red": 1, "green": 2}"#,
+  TypeIR::map(TypeIR::r#enum("Color"), TypeIR::int()),
+  {"RED": 1, "GREEN": 2}
+);
+
+test_partial_deserializer_streaming!(
+  test_map_with_aliased_enum_keys_streaming,
+  r#"
+  enum Color {
+    RED @alias("red")
+    GREEN @alias("green")
+  }
+  "#,
+  r#"{"red": 1, "green": 2}"#,
+  TypeIR::map(TypeIR::r#enum("Color"), TypeIR::int()),
+  {"RED": 1, "GREEN": 2}
+);
+
+// A key that only matches a variant case-insensitively is stored under the variant name.
+test_deserializer!(
+  test_map_with_enum_keys_case_insensitive,
+  r#"
+  enum Key {
+    A
+    B
+  }
+  "#,
+  r#"{"a": "one", "b": "two"}"#,
+  TypeIR::map(TypeIR::r#enum("Key"), TypeIR::string()),
+  {"A": "one", "B": "two"}
+);
+
+// A key that is not a variant is dropped, even when every value casts exactly.
+test_deserializer!(
+  test_map_with_enum_keys_drops_unknown_key,
+  r#"
+  enum Key {
+    A
+    B
+  }
+  "#,
+  r#"{"C": "three", "A": "one"}"#,
+  TypeIR::map(TypeIR::r#enum("Key"), TypeIR::string()),
+  {"A": "one"}
+);
+
+// Same for a key that matches a literal string key case-insensitively.
+test_deserializer!(
+  test_map_with_literal_keys_case_insensitive,
+  "",
+  r#"{"a": "one", "b": "two"}"#,
+  TypeIR::map(TypeIR::union(vec![
+    TypeIR::Literal(LiteralValue::String("A".to_string()), TypeMeta::default()),
+    TypeIR::Literal(LiteralValue::String("B".to_string()), TypeMeta::default()),
+  ]), TypeIR::string()),
+  {"A": "one", "B": "two"}
+);
+
 test_partial_deserializer_streaming!(
   test_map_with_literal_keys_streaming,
   "",
